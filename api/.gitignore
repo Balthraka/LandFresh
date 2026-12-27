@@ -1,0 +1,21 @@
+node_modules/
+.wrangler/
+.dev.vars
+# real data and generated SQL never go in git (schema.sql is the one exception)
+import/
+*.sql
+!schema.sql
+!core/schema.sql
+export*.json
+landfresh-backup*
+*.csv
+exports/
+Backups/
+backups/
+out/
+*.sqlite
+*.db
+# the built page is rebuilt from web/src; the shipped copy goes to the Pages repo
+web/index.html
+# the built page for the Pages repo is generated, never shipped in the public api copy
+dist/
