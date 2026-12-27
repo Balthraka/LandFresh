@@ -1,0 +1,28 @@
+{
+  "name": "landfresh-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\" \"tests/*.test.js\"",
+    "build:page": "node scripts/build-web.mjs",
+    "build:airports": "node scripts/build-airports.mjs",
+    "check:core": "node scripts/check-core.mjs . ../other-app-api",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 execute landfresh --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute landfresh --remote --file=schema.sql",
+    "backup": "wrangler d1 export landfresh --remote --output=landfresh-backup.sql",
+    "smoke": "node scripts/smoke-local.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "htm": "3.1.1",
+    "miniflare": "4.20260730.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "suncalc": "2.1.4",
+    "tz-lookup": "6.1.25",
+    "wrangler": "4.174.0"
+  }
+}
