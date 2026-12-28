@@ -152,7 +152,7 @@ export const makeTripBody = (over = {}, dataOver = {}) => ({
   name: 'Trip to Testland', version: 0,
   data: {
     legs: [{ from: 'MEL', to: 'LHR', depart: T0, arrive: T0 + 22 * H }],
-    startEarlyDays: 2, shortTrip: false, holiday: false,
+    startEarlyDays: 2, shortTrip: false, shortTripOff: false, holiday: false,
     decisions: [{ s: -1, len: 8, seek: { off: 3 }, avoid: null }], missed: ['seek-1'], done: ['sleep-0'],
     ...dataOver,
   },

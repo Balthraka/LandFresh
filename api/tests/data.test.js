@@ -77,7 +77,7 @@ test('trips: bad input is refused (airports, times, order, length, early days, i
     'arrive before depart': { legs: [leg({ arrive: T0 - H })] }, 'flight over 30 h': { legs: [leg({ arrive: T0 + 31 * H })] },
     'string time': { legs: [leg({ depart: '2027-01-20' })] }, 'fractional time': { legs: [leg({ depart: T0 + 0.5 })] }, 'year 1999': { legs: [leg({ depart: 1e12 - 1e12 / 2, arrive: 1e12 - 1e12 / 2 + H })] },
     'legs overlap': { legs: [leg(), leg({ from: 'LHR', to: 'MEL', depart: T0 + 10 * H, arrive: T0 + 30 * H })] },
-    'start early 5': { startEarlyDays: 5 }, 'start early text': { startEarlyDays: '2' }, 'short trip text': { shortTrip: 'yes' }, 'holiday text': { holiday: 'yes' },
+    'start early 5': { startEarlyDays: 5 }, 'start early text': { startEarlyDays: '2' }, 'short trip text': { shortTrip: 'yes' }, 'short trip off text': { shortTripOff: 'yes' }, 'holiday text': { holiday: 'yes' },
     'too many decisions': { decisions: Array.from({ length: MAX_BLOCKS + 1 }, () => ({ s: 0, len: 8, seek: null, avoid: null })) },
     'decision shift 40': { decisions: [{ s: 40, len: 8, seek: null, avoid: null }] }, 'window not an object': { decisions: [{ s: 0, len: 8, seek: 3, avoid: null }] },
     'bad step id': { missed: ['<script>'] }, 'steps not a list': { done: 'sleep-0' }, 'too many steps': { done: Array.from({ length: 401 }, (_, i) => 'sleep-' + (i % 1000)) },

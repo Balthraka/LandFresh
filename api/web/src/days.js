@@ -44,8 +44,12 @@ export function withJourneyZones(plan, journeys) {
 }
 
 // The whole journey from take-off to landing with no unexplained gaps: what was planned, and "awake" in between.
+// Travel fatigue is deliberately NOT a span here. It runs from take-off to landing, so fill() below would
+// clip it into one row per leg and per layover - three identical rows on a two-leg trip - and, worse, it
+// would advance past the sleep and light steps underneath it and drop them from the journey entirely.
+// It is a property of the whole journey, so the journey card shows it once.
 export function journeyTimeline(plan, j) {
-  const spans = plan.events.filter((e) => e.kind !== 'flight' && e.end && e.end > j.start && e.start < j.end).sort((a, b) => a.start - b.start);
+  const spans = plan.events.filter((e) => e.kind !== 'flight' && e.kind !== 'fatigue' && e.end && e.end > j.start && e.start < j.end).sort((a, b) => a.start - b.start);
   const points = plan.events.filter((e) => e.kind !== 'flight' && !e.end && e.start >= j.start && e.start < j.end);
   const rows = [];
   const fill = (a, b, ground) => {

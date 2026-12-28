@@ -24,7 +24,7 @@ const cityOf = (code) => { const a = AIRPORTS.get(code); return a ? (a.city || a
 export const toPlanProfile = (p) => ({ ...p, workStart: p.workStart || null, workEnd: p.workEnd || null, homeAirport: p.homeAirport || null });
 
 export function planTrip(trip, profile, now = Date.now(), fresh = false) {
-  const input = { airports: AIRPORTS, profile: toPlanProfile(profile), trip: { legs: trip.legs, startEarlyDays: trip.startEarlyDays, shortTrip: trip.shortTrip, holiday: !!trip.holiday, chooseDirection: trip.chooseDirection || undefined }, melatonin: profile.melatonin };
+  const input = { airports: AIRPORTS, profile: toPlanProfile(profile), trip: { legs: trip.legs, startEarlyDays: trip.startEarlyDays, shortTrip: trip.shortTrip, shortTripOff: !!trip.shortTripOff, holiday: !!trip.holiday, chooseDirection: trip.chooseDirection || undefined }, melatonin: profile.melatonin };
   if (!fresh && trip.decisions && trip.decisions.length) { input.now = now; input.history = { decisions: trip.decisions, missed: trip.missed || [] }; }
   return { plan: runPlan(input), input };
 }
@@ -104,9 +104,13 @@ export function AirportInput({ id, value, onChange, error }) {
 }
 
 // ---------- trip editor ----------
-export function TripEditor({ initial, profile, onCancel, onSave, busy, error }) {
-  const [t, setT] = useState(() => initial || { name: '', legs: [{ from: profile.homeAirport || '', to: '', depart: null, arrive: null }], startEarlyDays: 0, shortTrip: false, holiday: false });
+export function TripEditor({ initial, profile, onCancel, onSave, busy, error, onDraft }) {
+  const [t, setT] = useState(() => initial || { name: '', legs: [{ from: profile.homeAirport || '', to: '', depart: null, arrive: null }], startEarlyDays: 0, shortTrip: false, shortTripOff: false, holiday: false });
   const [touched, setTouched] = useState(false);
+  // Keep what has been typed where the parent can find it again. Switching tabs unmounts this form, and
+  // before this the half-finished trip went with it. Held in memory only: travel details are not written
+  // to the device. A reload still clears it.
+  useEffect(() => { if (onDraft) onDraft(t); }, [t, onDraft]);
   const v = validateTrip(t);
   // The arrival box is filled from the distance until the person types their own. An arrival that still equals the
   // estimate counts as not typed, so it follows a changed departure or airport (also after a reload).
@@ -159,10 +163,10 @@ export function TripEditor({ initial, profile, onCancel, onSave, busy, error }) 
       <button type="button" className="ghost" onClick=${addLeg} disabled=${t.legs.length >= 8}>Add a flight</button>
       <button type="button" className="ghost" onClick=${addReturn} disabled=${t.legs.length >= 8 || !t.legs[0].from || !lastLeg.to}>Add return flight</button>
     </div>
-    <${Field} id="early" label="Start early" hint="Optional, and the plan works without it. Shifting your sleep by 1 hour a day for 2 to 4 days before you fly means less to move after you land."><${Segmented} name="Start early" value=${t.startEarlyDays} options=${[[0, 'Not now'], [2, '2 days'], [3, '3 days'], [4, '4 days']]} onChange=${(n) => setT({ ...t, startEarlyDays: n })} /><//>
+    <${Field} id="early" label="Start early" hint="Each day you add is one more whole day before you fly: light steps during that day, and your bedtime moves that night. Going east your bedtime moves earlier, about an hour on the first day (half that for night people); going west, later, about two hours. No leaves the days before your flight completely alone — usual wake, usual caffeine, usual bedtime — and your flight day is planned around your flight either way. Your earliest alarm and latest bedtime can stop the shift early, so extra days do not always change more."><${Segmented} name="Start early" value=${t.startEarlyDays} options=${[[0, 'No'], [1, '1 day'], [2, '2 days'], [3, '3 days'], [4, '4 days']]} onChange=${(n) => setT({ ...t, startEarlyDays: n })} /><//>
     ${profile.workStart ? html`<label className="check"><input type="checkbox" checked=${!!t.holiday} onChange=${(e) => setT({ ...t, holiday: e.target.checked })} /><span><b>This trip is a holiday</b><br /><span className="hint">Work hours are ignored while you are away. They still count at home, before you leave and after you return.</span></span></label>` : null}
-    <label className="check"><input type="checkbox" checked=${t.shortTrip} onChange=${(e) => setT({ ...t, shortTrip: e.target.checked })} /><span><b>Short trip: stay on home time</b><br /><span className="hint">Keeps your body clock on home time for quick turnarounds, so the plan avoids shifting.</span></span></label>
-    ${hint && !t.shortTrip ? html`<p className="note">You stay about ${hint} days. Stays this short are often easier on home time. <button type="button" className="link" onClick=${() => setT({ ...t, shortTrip: true })}>Use short-trip mode</button></p>` : null}
+    <${Field} id="short" label="Short trip: stay on home time" hint="On a quick turnaround it is usually easier to stay on home time than to adapt and then un-adapt. Auto does this for you on a trip that returns home with every stay ${R.SHORT_STAY_H} hours or less. Always keeps you on home time on any trip, including stays past ${R.SHORT_STAY_H} hours. Never makes the plan adapt to your destination even on a quick turnaround, which the travel-medicine guidance advises against — use it only if you know you want it."><${Segmented} name="Short trip" value=${t.shortTripOff ? 'never' : t.shortTrip ? 'always' : 'auto'} options=${[['auto', 'Auto'], ['always', 'Always'], ['never', 'Never']]} onChange=${(m) => setT({ ...t, shortTrip: m === 'always', shortTripOff: m === 'never' })} /><//>
+    ${hint && !t.shortTrip && !t.shortTripOff ? html`<p className="note">You stay about ${hint} days. Stays this short are often easier on home time. <button type="button" className="link" onClick=${() => setT({ ...t, shortTrip: true })}>Use short-trip mode</button></p>` : null}
     ${touched && v.errs.top ? html`<p className="err" role="alert">${v.errs.top}</p>` : null}
     ${error ? html`<p className="err" role="alert">${error}</p>` : null}
     <div className="row end"><button type="button" className="ghost" onClick=${onCancel}>Cancel</button><button type="submit" className="primary" disabled=${busy}>${busy ? 'Planning…' : (initial ? 'Save and re-plan' : 'Make my plan')}</button></div>
@@ -316,17 +320,15 @@ export function TripView({ trip, profile, onBack, onEdit, onDelete, onChangeTrip
   };
   const adjWords = (e) => { const [w, h] = words(e); const a = adjustNote(e); return [w, [h, a].filter(Boolean).join(h && !/[.)]$/.test(h) ? '. ' : ' ')]; };
   const dateTag = (tz, t, ref) => (dayKey(tz, t) !== dayKey(ref.tz || tz, ref.t) ? html`<span className="eday">${fmtDay(tz, t).replace(',', '').split(' ').slice(0, 2).join(' ')}</span>` : null);
-  const GRADE_LABEL = { A: 'Strong evidence', B: 'Moderate evidence', C: 'Mechanism-based' };
-  const gradeChip = (e) => (e.evidence && e.evidence.grade
-    ? html`<span className=${'tag grade g' + e.evidence.grade} title=${e.evidence.basis}>${GRADE_LABEL[e.evidence.grade]}</span>`
-    : null);
+  // Evidence grades are no longer tagged on each step: a bare grade on a row carried no meaning without
+  // its explanation. The full table, with what each grade means, stays on the How it works page.
   const rangeEnd = (e) => (e.toLanding ? html`<span className="eto">to landing</span>` : (e.end || e.windowEnd) && (e.end || e.windowEnd) > e.start ? html`<span className="eto">to ${dayKey(e.tz, e.end || e.windowEnd) !== dayKey(e.tz, e.start) ? fmtDay(e.tz, e.end || e.windowEnd).split(' ')[0].replace(',', '') + ' ' : ''}${fmtTime(e.tz, e.end || e.windowEnd)}</span>` : null);
   const row = (e, when, [what, how], zone, ref) => {
     const live = e.end ? e.start <= now && now < e.end : false;
     const canMark = !e.fixed && e.start < now && ['light_seek', 'light_avoid', 'sleep', 'nap'].includes(e.kind);
     return html`<li key=${e.id} className=${'ev ' + e.kind + (done.has(e.id) ? ' isdone' : '') + (missed.has(e.id) ? ' ismissed' : '') + (live ? ' live' : '')}>
       <span className="etime">${when}${ref ? dateTag(e.tz || ref.tz, e.start, ref) : null}${rangeEnd(e)}</span><${Icon} kind=${e.kind} />
-      <span className="ebody"><b>${what}</b>${zone && e.tz !== zone ? html` <span className="ehow">(${cityOf(e.ap)} time)</span>` : null}${how ? html`<span className="ehow block">${how}</span>` : null}${gradeChip(e)}
+      <span className="ebody"><b>${what}</b>${zone && e.tz !== zone ? html` <span className="ehow">(${cityOf(e.ap)} time)</span>` : null}${how ? html`<span className="ehow block">${how}</span>` : null}
         ${canMark ? html`<span className="steps">${done.has(e.id) ? html`<span className="tag ok">Done</span>` : missed.has(e.id) ? html`<span className="tag miss">Missed</span>` : html`<button type="button" className="mini" onClick=${() => mark(e.id, 'done')}>Done</button><button type="button" className="mini" onClick=${() => mark(e.id, 'missed')}>I missed this</button>`}
           ${done.has(e.id) || missed.has(e.id) ? html`<button type="button" className="mini quiet" onClick=${() => mark(e.id, 'clear')}>Undo</button>` : null}</span>` : null}</span></li>`;
   };
@@ -345,12 +347,14 @@ export function TripView({ trip, profile, onBack, onEdit, onDelete, onChangeTrip
       const intoNewClock = (r) => !short && !r.ground && j.legs.some((l) => l.end === r.end && l.shiftHours !== 0);   // an in-flight row that runs to a landing where the clock changes
       return html`<article className="daycard flightcard" key=${'f' + j.start}>
         <h4>${fromName} to ${cityOf(j.to.code)}</h4>
-        <p className="daymeta">${short ? html`${stamp(z, j.start)} to ${stamp(z, j.end)}, ${zName} time.` : html`Leave ${stamp(j.from.tz, j.start)} (${fromName} time). Land ${stamp(j.to.tz, j.end)} (${cityOf(j.to.code)} time).`} ${j.legs.length > 1 ? `${j.legs.length} flights with ${j.legs.length - 1} stop${j.legs.length > 2 ? 's' : ''}. ` : ''}Flying time ${hoursText(j.legs.reduce((a, l) => a + (l.end - l.start), 0))}.</p>
+        <p className="daymeta">${short ? html`${stamp(z, j.start)} to ${stamp(z, j.end)}, ${zName} time.` : html`Leave ${stamp(j.from.tz, j.start)} (${fromName} time). Land ${stamp(j.to.tz, j.end)} (${cityOf(j.to.code)} time).`} ${j.legs.length > 1 ? `${j.legs.length} flights, ${j.legs.length - 1} stop${j.legs.length > 2 ? 's' : ''}: ${j.legs.slice(0, -1).map((l, i) => `${cityOf(l.to.code)} ${hoursText(j.legs[i + 1].start - l.end)}`).join(', ')}. ` : ''}Flying time ${hoursText(j.legs.reduce((a, l) => a + (l.end - l.start), 0))}.</p>
         <div className="switch">
           ${short || !stops.length ? html`<b>Keep your watch on ${zName} time.</b><span>${short ? `Short trip: you stay on ${zName} time.` : 'No time change on this flight.'}</span>`
     : html`<b>Keep your watch on ${zName} time until you land.</b>${stops.map((l) => html`<span key=${l.id}>${j.legs.length > 1 ? `In ${cityOf(l.to.code)}` : `When you land in ${cityOf(l.to.code)}`}, switch to ${cityOf(l.to.code)} time (${watchChange(l.shiftHours)}).</span>`)}`}
           <span>${short ? `Times below are ${zName} time.` : 'Times below are the local time where you are at that moment. They change each time you land.'}</span>
         </div>
+        ${(() => { const fg = plan.events.find((e) => e.kind === 'fatigue' && e.end > j.start && e.start < j.end);
+          return fg ? html`<p className="note"><b>${fg.title}</b><br /><span className="hint">${fg.detail}</span></p>` : null; })()}
         <ul>${it.rows.map((r) => {
     const zr = zAt(r.start); const rz = zr.tz;
     if (r.type === 'takeoff') return mk(r, fmtTime(rz, r.start), `Take off from ${cityOf(r.leg.from.code)}${j.legs.length > 1 ? ` (flight ${j.legs.indexOf(r.leg) + 1} of ${j.legs.length})` : ''}`, takeoffNote(r));
@@ -441,10 +445,10 @@ export function TripView({ trip, profile, onBack, onEdit, onDelete, onChangeTrip
       })}
     </ul>
     ${(() => { const n = plan.events.filter((e) => e.workClash === 'wake' && e.start >= now - 12 * HOUR).length; return n ? html`<p className="note">On ${n} upcoming day${n === 1 ? '' : 's'} the plan has you waking after your work start (marked "After your work start" below). A smaller shift would fix that, but takes longer to adjust.</p>` : null; })()}
-    <p className="hint">This is a schedule built from published travel guidance, not a prediction. The body-clock minimum it works from is an estimate that can be off by hours, and people differ. Light windows follow the published example for earlier body-clock shifts (about 3.5 hours of bright light, a 1 hour margin around the estimated minimum) and 3-hour periods for later shifts. A window cut short by sleep, a flight or work is marked shortened. The minimum is assumed to be 3 hours before your usual wake time. A screen is much weaker than a light box.</p>
+    <p className="hint">This is a schedule built from published travel guidance, not a prediction. The body-clock minimum it works from is an estimate that can be off by hours, and people differ. Light windows run about ${R.ADV_SEEK_H} hours for earlier shifts and ${R.SEEK_H} hours for later ones, kept ${R.ADV_GAP_H} hour clear of the estimated minimum — which is taken as ${R.CBT_DEFAULT_BEFORE_WAKE} hours before your usual wake time. One cut short by sleep, a flight or work is marked shortened.</p>
     <section className="card now" aria-labelledby="now-h">
       <h3 id="now-h">What to do now</h3>
-      ${now < plan.start || !firstStep ? html`<p className="headline">${firstStep ? `Your plan starts ${fmtDay(firstStep.tz, firstStep.t)}, ${fmtTime(firstStep.tz, firstStep.t)} ${cityOf(firstStep.ap)} time (${startsText}).` : 'Nothing yet.'}</p>` : html`<p className="headline">${airHeadline || card.headline}</p><p className="clocknote">${card.clockNote}</p>`}
+      ${now < plan.start || !firstStep ? html`<p className="headline">${firstStep ? `Your plan starts ${fmtDay(firstStep.tz, firstStep.t)}, ${fmtTime(firstStep.tz, firstStep.t)} ${cityOf(firstStep.ap)} time (${startsText}).` : 'Nothing yet.'}</p>` : html`<p className="headline">${airHeadline || card.headline}</p>${!airHeadline && card.next ? html`<p className="nextstep"><span className="nextlabel">Next</span><span className="nexttitle">${card.next.title}</span><span className="nextwhen">${card.next.at} · ${card.next.in}</span></p>` : null}<p className="clocknote">${card.clockNote}</p>`}
       ${flying ? html`<p className="hint">${at && at.ground ? `You are in ${cityOf(at.ground.code)} on a layover.${short ? ` The clocks there say ${fmtTime(at.ground.tz, now)}.` : ''}` : 'You are in the air.'} Keep your watch on ${cityOf(journeyZoneAt(flying, now).ap)} time until you land.</p>` : html`<p className="hint">Times here are ${cityOf((card.ap || homeAp))} time.</p>`}
     </section>
     ${plan.warnings.map((w) => html`<p className="note" key=${w}>${w}</p>`)}
@@ -495,23 +499,23 @@ export function ProfileForm({ profile, isNew, onSave, saveState, error }) {
   return html`<form className="sheet" onSubmit=${(e) => { e.preventDefault(); if (ok) onSave(p); }} noValidate>
     <h2>${isNew ? 'Set up your profile' : 'Your profile'}</h2>
     ${isNew ? html`<p className="note">Tell LandFresh how you normally live. Plans are built around these answers.</p>` : null}
-    <div className="two"><${Field} id="bed" label="Usual bedtime" error=${bad.bed}><input id="bed" type="time" value=${p.bed} onChange=${(e) => set('bed', e.target.value)} /><//>
+    <div className="two"><${Field} id="bed" label="Usual bedtime" hint="After midnight is fine: 00:30 means half past twelve at night." error=${bad.bed}><input id="bed" type="time" value=${p.bed} onChange=${(e) => set('bed', e.target.value)} /><//>
     <${Field} id="wake" label="Usual wake time" error=${bad.wake}><input id="wake" type="time" value=${p.wake} onChange=${(e) => set('wake', e.target.value)} /><//></div>
-    <${Field} id="chrono" label="Are you a morning or night person?" hint="Night people move their body clock earlier more slowly (half an hour a day, Eastman and Burgess 2009) and may move it later even on a 6-zone trip east. It is a rough guide."><${Segmented} name="Chronotype" value=${p.chronotype} options=${[['morning', 'Morning'], ['neutral', 'Neither'], ['evening', 'Night']]} onChange=${(v) => set('chronotype', v)} /><//>
-    <${Field} id="light" label="Light in a normal day" hint="Mostly indoors, mixed, or lots of time outside."><${Segmented} name="Daily light" value=${p.light} options=${[['low', 'Indoors'], ['medium', 'Mixed'], ['high', 'Outdoors']]} onChange=${(v) => set('light', v)} /><//>
+    <label className="check"><input type="checkbox" checked=${p.chronotype === 'evening'} onChange=${(e) => set('chronotype', e.target.checked ? 'evening' : 'neutral')} /><span><b>I am a night person</b><br /><span className="hint">Night people move their body clock earlier more slowly, half an hour a day rather than an hour, and on a trip east of up to ${R.EVENING_DELAY_FROM_ZONES} time zones the plan moves the clock later instead of earlier. Leave this off if you are a morning person or neither — the plan treats those the same. How it works has the detail.</span></span></label>
+    <${Field} id="light" label="Light in a normal day" hint="Mostly indoors, mixed, or lots of time outside. It sets the background light level used when the finished plan is checked afterwards. It does not move any step."><${Segmented} name="Daily light" value=${p.light} options=${[['low', 'Indoors'], ['medium', 'Mixed'], ['high', 'Outdoors']]} onChange=${(v) => set('light', v)} /><//>
     <${Field} id="caf" label="Caffeine" hint="If you have any, the plan shows a last-caffeine time 6 hours before bed. Earlier is better, especially after a large amount."><${Segmented} name="Caffeine" value=${p.caffeine === 'none' ? 'none' : 'light'} options=${[['none', 'None'], ['light', 'Some']]} onChange=${(v) => set('caffeine', v)} /><//>
     <h3>Your routine</h3>
     <div className="two"><${Field} id="alarm" label="Earliest alarm" hint="No alarms before this. Your own limit, not a science rule."><input id="alarm" type="time" value=${p.earliestAlarm} onChange=${(e) => set('earliestAlarm', e.target.value)} /><//>
     <${Field} id="late" label="Latest bedtime" hint="No bedtime after this. Your own limit, not a science rule."><input id="late" type="time" value=${p.latestBed} onChange=${(e) => set('latestBed', e.target.value)} /><//></div>
     <div className="two"><${Field} id="ws" label="Work starts (optional)" error=${bad.work}><input id="ws" type="time" value=${p.workStart} onChange=${(e) => set('workStart', e.target.value)} /><//>
     <${Field} id="we" label="Work ends (optional)"><input id="we" type="time" value=${p.workEnd} onChange=${(e) => set('workEnd', e.target.value)} /><//></div>
-    <p className="hint workhelp">What work hours do (a convenience, not science): the plan tries to wake you before work starts, and keeps bright-light, avoid-light and nap steps out of work hours. When it can't, that step is marked "After your work start" or "Overlaps your work hours". Work hours never move your flights, and they don't count while you are on a plane. Leave both blank to ignore work.</p>
+    <p className="hint workhelp">The plan tries to wake you before work starts, and keeps bright-light, avoid-light and nap steps out of work hours. When it can't, that step is marked. Work hours don't count while you are on a plane.</p>
     <label className="check"><input type="checkbox" checked=${p.workWeekdays !== false} onChange=${(e) => set('workWeekdays', e.target.checked)} /><span><b>Only count work hours Monday to Friday</b><br /><span className="hint">Turn off if you also work weekends. Uses the day of the week where you are.</span></span></label>
     <${Field} id="adv" label="Most you will go to bed earlier in a day" hint="Used when the plan moves your body clock earlier. Researchers advise at most 1 hour a day (half an hour for night people). More is too fast."><${Segmented} name="Earlier per day" value=${p.maxAdvance} options=${[[0.5, '0.5 h'], [1, '1 h']]} onChange=${(v) => set('maxAdvance', v)} /><//>
     <${Field} id="del" label="Most you will go to bed later in a day" hint="Used when the plan moves your body clock later. Auto uses 2 hours a day on trips of 8 or more time zones east, where the plan moves the clock later by rule, and 1.5 hours a day otherwise. 1.5 to 2 hours a day is the usual planning range."><${Segmented} name="Later per day" value=${p.maxDelay ?? null} options=${[[null, 'Auto'], [1, '1 h'], [1.5, '1.5 h'], [2, '2 h']]} onChange=${(v) => set('maxDelay', v)} /><//>
     <${Field} id="home" label="Home airport (optional)" hint="Used to find your home time zone." error=${bad.home}><${AirportInput} id="home" value=${p.homeAirport} onChange=${(c) => set('homeAirport', c)} /><//>
-    <label className="check"><input type="checkbox" checked=${p.melatonin} onChange=${(e) => set('melatonin', e.target.checked)} /><span><b>Show melatonin timing</b><br /><span className="hint">On by default. It suggests melatonin at your bedtime where you are, for the first few nights after a trip across 5 or more time zones. The step appears on trips of 5 or more zones, whichever way your body clock moves. Most small trials on flights across 5 or more zones found it helped, which makes it the best-evidenced step in the plan; the westward trials were all on much longer flights, so on a shorter westward trip the step is marked less certain. Melatonin is prescription-only in Australia, so ask a doctor or pharmacist whether it suits you and how much to take.</span></span></label>
-    ${p.melatonin ? html`<label className="check"><input type="checkbox" checked=${p.melatoninTiming === 'lab'} onChange=${(e) => set('melatoninTiming', e.target.checked ? 'lab' : 'destination')} /><span><b>Advanced: earlier, lab-based timing</b><br /><span className="hint">Lab-based, not tested on flights. About 10 hours before the midpoint of your sleep, moving earlier each day as your clock shifts. Ask a pharmacist first.</span></span></label>` : null}
+    <label className="check"><input type="checkbox" checked=${p.melatonin} onChange=${(e) => set('melatonin', e.target.checked)} /><span><b>Show melatonin timing</b><br /><span className="hint">Real flight tests: suggests melatonin at your bedtime where you are, for the first few nights after a trip across ${R.MELATONIN_MIN_ZONES} or more time zones. Melatonin is prescription-only in Australia, so ask a doctor or pharmacist whether it suits you and how much to take.</span></span></label>
+    ${p.melatonin ? html`<label className="check"><input type="checkbox" checked=${p.melatoninTiming === 'lab'} onChange=${(e) => set('melatoninTiming', e.target.checked ? 'lab' : 'destination')} /><span><b>Advanced: earlier, lab-based timing</b><br /><span className="hint">Lab-based tests: suggests melatonin about ${Math.round(R.MELATONIN_LAB_BEFORE_MIDSLEEP_H)} hours before the midpoint of your sleep, moving earlier each day as your clock shifts. Melatonin is prescription-only in Australia, so ask a doctor or pharmacist whether it suits you and how much to take.</span></span></label>` : null}
     ${error ? html`<p className="err" role="alert">${error}</p>` : null}
     <div className="row end"><span className="savestate" aria-live="polite">${saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : ''}</span><button type="submit" className="primary" disabled=${!ok || saveState === 'saving'}>Save profile</button></div>
   </form>`;
@@ -568,8 +572,8 @@ export function HowItWorks() {
         your clock later; light after it pulls it earlier. Each step is placed against that landmark at a
         rate the research supports, never faster.</p>
       <p><b>3. The model then checks its own plan.</b> It re-runs the finished plan and compares where your
-        clock ends up against where it started. If the plan would move your clock the wrong way, it is
-        rejected and rebuilt.</p>
+        clock ends up against where it started. If the plan would move your clock the wrong way, the plan
+        carries a warning saying so and what to change. Nothing is silently rebuilt behind you.</p>
       <p className="note">Direction — whether to go earlier or later — is decided by the rules, not the
         model. Tested against three sources, this family of models shifts too readily in one direction,
         so it is trusted to track your clock, not to choose the strategy.</p>
@@ -596,6 +600,26 @@ export function HowItWorks() {
         chosen by the person who built this. Every jet-lag app has a layer like it and none publishes theirs.
         These weights were also tested against the shape the research suggests, a straight line from 16 hours;
         that version produced <i>more</i> very long days, so these stayed.</p>
+    <//>
+
+    <${Hw} title="What your profile answers change">
+      <p><b>Night person.</b> Night people move their clock earlier more slowly — half an hour a day rather
+        than an hour (Eastman and Burgess 2009) — and on a trip east of up to${' '}${R.EVENING_DELAY_FROM_ZONES} zones the plan moves their clock later instead of earlier. Leaving the
+        box off covers morning people and people who are neither, because <b>the plan treats those two the
+        same</b>. The research says larks shift earlier more easily, but no figure in it was firm enough to
+        act on, so none was invented rather than dressing a guess up as a setting. It is a rough guide
+        either way.</p>
+      <p><b>Light in a normal day.</b> This one does not touch your steps at all. It sets the background
+        light level the circadian model assumes when it checks the finished plan in step 3 — roughly
+        indoor, mixed or outdoor daylight. Where your bright-light and avoid-light windows sit is fixed by
+        the rules and your body-clock low, not by this answer.</p>
+      <p><b>Work hours.</b> A convenience, not science. The plan tries to wake you before work starts and
+        keeps bright-light, avoid-light and nap steps out of work hours; when it cannot, the step is marked
+        "After your work start" or "Overlaps your work hours" rather than moved. Work hours never move your
+        flights, they do not count while you are on a plane, and on a trip you mark as a holiday they are
+        ignored for the whole time you are away. Leave both times blank to ignore work entirely.</p>
+      <p className="note">Your alarm and bedtime limits are the one place the plan treats your answer as
+        absolute. Everything else here is a preference the rules work around.</p>
     <//>
 
     <${Hw} title="How certain each step is">

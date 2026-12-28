@@ -129,6 +129,10 @@ test('6a: a trip of 2 days or less keeps the home schedule, and 3 days does not'
   assert.equal(long.shortTrip, false);
   const manual = run([leg('MEL', 'LHR', 2027, 3, 2, 10, 0, 22)], { shortTrip: true });
   assert.equal(manual.shortReason, 'manual');
+  // "Never" overrides the automatic rule: the same 2-day trip adapts instead of holding home time.
+  const never = run([leg('MEL', 'SIN', 2027, 3, 2, 10, 0, 8), leg('SIN', 'MEL', 2027, 3, 4, 2, 0, 7.5)], { shortTripOff: true });
+  assert.equal(never.shortTrip, false); assert.equal(never.shortReason, 'off');
+  assert.ok(never.events.some((e) => ['light_seek', 'light_avoid'].includes(e.kind)), 'Never should let the plan shift');
 });
 
 // ---------- 6a (review 2026-12-17). Planner Message 7 fixes ----------

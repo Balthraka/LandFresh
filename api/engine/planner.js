@@ -87,8 +87,10 @@ function buildContext(input) {
   const autoShort = journeys.length >= 2 && atHome(journeys.at(-1))
     && journeys.slice(0, -1).filter((j) => !atHome(j)).length > 0
     && journeys.slice(0, -1).every((j, i) => atHome(j) || (journeys[i + 1].dep - j.arr) / HOUR <= SHORT_STAY_H);
-  const shortTrip = !!trip.shortTrip || autoShort;
-  return { forceDir, prof, legs, journeys, journeyOfLeg, home, homeTz, lead, shortTrip, shortReason: trip.shortTrip ? 'manual' : (autoShort ? 'auto' : null), holiday: !!trip.holiday, apx, now: input.now ?? null, melatonin: prof.melatonin && input.melatonin !== false };
+  // shortTrip forces home time on; shortTripOff forces adapting even on a quick turnaround. Off wins, so a
+  // person who has explicitly said "Never" is not overridden by the automatic rule.
+  const shortTrip = trip.shortTripOff ? false : (!!trip.shortTrip || autoShort);
+  return { forceDir, prof, legs, journeys, journeyOfLeg, home, homeTz, lead, shortTrip, shortReason: trip.shortTripOff ? 'off' : (trip.shortTrip ? 'manual' : (autoShort ? 'auto' : null)), holiday: !!trip.holiday, apx, now: input.now ?? null, melatonin: prof.melatonin && input.melatonin !== false };
 }
 
 function placeAt(ctx, t) {
@@ -111,13 +113,14 @@ function scheduleZone(ctx, t) {
 }
 
 // Work hours (a guard, not science). They count where the person works: at home always, and away only when the trip is not a holiday.
+// "Away" is judged by place, not time zone: a destination can share home's clock and still be a thousand miles away.
 // Optionally only Monday to Friday (by the date where the person is). Never in the air.
 function workDayAt(ctx, t) {
   const { prof } = ctx;
   if (prof.workStartH == null || prof.workEndH == null) return null;
   const pl = placeAt(ctx, t);
   if (pl.flight) return null;
-  if (ctx.holiday && pl.tz !== ctx.homeTz) return null;
+  if (ctx.holiday && pl.ap.code !== ctx.home.code) return null;   // away = not at the home airport, so a holiday in the home time zone still counts as away
   if (prof.workWeekdays) { const p = localParts(pl.tz, t); const dow = new Date(Date.UTC(p.y, p.mo - 1, p.d)).getUTCDay(); if (dow === 0 || dow === 6) return null; }
   return pl;
 }

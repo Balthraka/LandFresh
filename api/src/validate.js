@@ -100,6 +100,7 @@ export function normaliseTrip(body) {
     legs,
     startEarlyDays: oneOf(d.startEarlyDays, [0, 1, 2, 3, 4], 'startEarlyDays'),
     shortTrip: typeof d.shortTrip === 'boolean' ? d.shortTrip : (() => { throw bad('invalid', 'shortTrip'); })(),
+    shortTripOff: d.shortTripOff == null ? false : (typeof d.shortTripOff === 'boolean' ? d.shortTripOff : (() => { throw bad('invalid', 'shortTripOff'); })()),
     holiday: d.holiday == null ? false : (typeof d.holiday === 'boolean' ? d.holiday : (() => { throw bad('invalid', 'holiday'); })()),
     // The traveller's own choice of direction on a journey the rules call marginal: { "<journey index>":
     // "advance" | "delay" }. Bounded by MAX_LEGS, since there is at most one journey per leg, and the

@@ -71,3 +71,11 @@ button.link{background:none;border:0;color:var(--accent);text-decoration:underli
 .tag.grade.gB{background:#5a4b12;color:#fff}
 .tag.grade.gC{background:#39404d;color:#fff}
 .tablewrap.full{max-height:none;overflow:visible}
+.nextstep{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.nextlabel{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--ink2);font-weight:700}
+.nexttitle{font-weight:600}
+.nextwhen{color:var(--ink2);font-size:.92rem}
+.brandrow{display:flex;align-items:center;gap:9px}
+.mark svg,.signmark svg{display:block}
+.mark svg{width:30px;height:30px}
+.signmark{display:block;margin:0 0 12px}.signmark svg{width:78px;height:78px}

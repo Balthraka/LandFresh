@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { plan, PlanError, normalizeProfile } from '../engine/planner.js';
 import { localHour, localParts } from '../engine/tz.js';
 import { airports, PROFILE, H, leg } from './helpers.js';
+import { zonedToUtc } from '../engine/tz.js';
 
 const run = (legs, extra = {}, profile = {}) => plan({ airports, profile: { ...PROFILE, ...profile }, trip: { legs, ...extra } });
 const MEL_LHR = () => [leg('MEL', 'LHR', 2027, 1, 20, 21, 0, 22)];
@@ -194,6 +195,31 @@ test('work hours: a holiday trip ignores work hours away from home but not at ho
   assert.ok(away(work) > 0, 'a work trip has clashes in London');
   assert.equal(away(hol), 0, 'no work clashes in London on a holiday');
   assert.ok(hol.events.some((e) => e.workClash && e.tz === 'Australia/Melbourne'), 'work still counts at home');
+});
+
+// A holiday is judged by PLACE, not by time zone. India, China, Japan and Mexico each put places
+// hundreds of miles apart on one clock, so "same time zone" does not mean "at home". Both trips below
+// are same-zone domestic holidays that gain a nap once work hours stop applying away from home; under
+// the old time-zone test the nap could not be placed at all. Found by a 1,200-trip differential, where
+// these were the only two routes of 600 that moved, and both moved additively.
+test('a holiday inside the home time zone still ignores work hours away from home', () => {
+  const WD = { workStart: '09:00', workEnd: '17:00', earliestAlarm: '05:30', latestBed: '01:30' };
+  const cases = [
+    { from: 'TSJ', to: 'SDS', y: 2027, mo: 2, d: 4, hh: 14, flH: 12, stayH: 299, weekdays: false, early: 2 },
+    { from: 'VER', to: 'PAZ', y: 2027, mo: 4, d: 21, hh: 13, flH: 14, stayH: 346, weekdays: true, early: 0 },
+  ];
+  for (const c of cases) {
+    const dep = zonedToUtc(airports.get(c.from).tz, c.y, c.mo, c.d, c.hh, 0);
+    const back = dep + (c.flH + c.stayH) * H;
+    const legs = [{ from: c.from, to: c.to, depart: dep, arrive: dep + c.flH * H },
+                  { from: c.to, to: c.from, depart: back, arrive: back + c.flH * H }];
+    const profile = { ...WD, workWeekdays: c.weekdays };
+    const go = (holiday) => run(legs, { startEarlyDays: c.early, holiday }, profile);
+    const naps = (p) => p.events.filter((e) => e.kind === 'nap').length;
+    assert.equal(airports.get(c.from).tz, airports.get(c.to).tz, `${c.from} and ${c.to} should share a time zone`);
+    assert.ok(naps(go(true)) > naps(go(false)),
+      `${c.from}-${c.to}: a same-zone holiday should free a nap that work hours blocked`);
+  }
 });
 
 test('work hours: no nap lands inside work hours', () => {

@@ -207,6 +207,28 @@ with sync_playwright() as p:
     check('going back restores the recommended plan',
           pg.locator('li.choice:has-text("You chose")').count() == 0 and pg.locator('text=hours earlier').count() >= 1)
     check('no page errors while choosing a direction', not pg.errs, str(pg.errs)); ctx.close()
+    # 10 profile form: the night-person checkbox replaced the three-way chronotype control, and the
+    # melatonin hints now interpolate their numbers from engine/rates.js rather than hard-coding them.
+    ctx, pg = fresh(); sign_in(pg); pg.wait_for_selector('text=Set up your profile')
+    check('the old Morning option is gone',
+          pg.get_by_role('radio', name='Morning').count() == 0 and pg.locator('text=morning or night person').count() == 0)
+    night = pg.get_by_role('checkbox', name=re.compile('night person'))
+    check('a night-person checkbox is offered, off by default', night.count() == 1 and not night.first.is_checked())
+    check('its hint gives the half-hour rate', pg.locator('text=half an hour a day rather than an hour').count() == 1)
+    check('melatonin hint interpolates the zone count', pg.locator('text=across 5 or more time zones').count() >= 1)
+    check('lab melatonin hint interpolates and rounds the hours',
+          pg.locator('text=about 10 hours before the midpoint of your sleep').count() == 1)
+    pg.locator('#bed').fill('00:30'); pg.locator('#wake').fill('07:00')
+    check('a bedtime after midnight is accepted',
+          not pg.get_by_role('button', name='Save profile').is_disabled()
+          and pg.locator('text=between 4 and 12 hours').count() == 0)
+    night.first.check()
+    make_profile(pg)
+    pg.get_by_role('button', name='Profile').click(); pg.wait_for_selector('h2:has-text("Your profile")')
+    check('the night-person choice and the after-midnight bedtime both survive a reopen',
+          pg.get_by_role('checkbox', name=re.compile('night person')).first.is_checked()
+          and pg.locator('#bed').input_value() == '00:30')
+    check('no page errors on the profile form', not pg.errs, str(pg.errs)); ctx.close()
     b.close()
 
 print(f'\n{passed} passed, {len(fails)} failed'); print('\n'.join(fails)); sys.exit(1 if fails else 0)
