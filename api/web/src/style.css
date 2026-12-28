@@ -77,5 +77,5 @@ button.link{background:none;border:0;color:var(--accent);text-decoration:underli
 .nextwhen{color:var(--ink2);font-size:.92rem}
 .brandrow{display:flex;align-items:center;gap:9px}
 .mark svg,.signmark svg{display:block}
-.mark svg{width:30px;height:30px}
+.mark svg{width:34px;height:34px}
 .signmark{display:block;margin:0 0 12px}.signmark svg{width:78px;height:78px}

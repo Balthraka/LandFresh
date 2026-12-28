@@ -13,7 +13,10 @@ const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'ut
 
 test('the page head carries the three icon lines', () => {
   const t = read('../web/template.html');
-  assert.match(t, /<meta name="theme-color" content="#2d3fb5">/, 'no theme-color');
+  // Two theme-colors, so the browser chrome follows the app: indigo is painted nowhere in dark mode
+  // (--accent becomes #8b9cff there), so a single fixed indigo left the chrome fighting the page.
+  assert.match(t, /<meta name="theme-color" content="#f3f6fb" media="\(prefers-color-scheme: light\)">/, 'no light theme-color');
+  assert.match(t, /<meta name="theme-color" content="#0e1424" media="\(prefers-color-scheme: dark\)">/, 'no dark theme-color');
   assert.match(t, /<link rel="apple-touch-icon" href="icons\/icon-180\.png">/, 'no apple-touch-icon');
   assert.match(t, /<link rel="manifest" href="icons\/manifest\.webmanifest">/, 'no manifest link');
   // relative, not rooted: the page lives under /LandFresh/, not at the domain root
@@ -25,7 +28,7 @@ test('the manifest opens in a browser tab and uses relative paths', () => {
   assert.equal(m.start_url, '../', 'start_url must be relative');
   assert.equal(m.scope, '../', 'scope must be relative');
   assert.equal(m.display, 'browser', 'a standalone window would change how Google sign-in behaves');
-  assert.equal(m.theme_color, '#2d3fb5');
+  assert.equal(m.theme_color, '#0e1424');
   assert.deepEqual(m.icons.map((i) => i.sizes), ['192x192', '512x512']);
   for (const i of m.icons) {
     assert.equal(i.purpose, 'any maskable', `${i.src} must survive a circular crop`);

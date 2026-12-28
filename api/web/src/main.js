@@ -162,7 +162,7 @@ function App() {
   else if (view.name === 'now') body = active ? html`<div className="empty"><p>${active.name}</p><button className="primary" onClick=${() => openTrip(active.id)}>Open ${active.name}</button></div>` : html`<div className="empty"><p><b>Nothing planned right now.</b></p><p className="hint">Add a trip to see what to do now.</p><button className="primary" onClick=${() => setView({ name: 'new' })}>New trip</button></div>`;
   else body = html`<${TripList} trips=${trips} loading=${tripsState.loading} loadError=${tripsState.error} onRetry=${loadAll} onOpen=${openTrip} onNew=${() => { setFormErr(null); setView({ name: profile ? 'new' : 'profile' }); }} />`;
   return html`<div className="app">
-    <header><span className="brandrow"><${Mark} /><span className="brand">LandFresh</span></span></header>
+    <header><span className="brandrow"><${Mark} full=${true} /><span className="brand">LandFresh</span></span></header>
     <main id="main">${busy && view.name === 'trips' ? html`<p className="hint">Opening…</p>` : body}</main>
     <nav className="tabs" aria-label="Main">
       <button className=${tab === 'now' ? 'on' : ''} onClick=${() => { if (active) openTrip(active.id); else setView({ name: 'now' }); }}>Now</button>
